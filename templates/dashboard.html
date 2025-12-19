@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>仪表盘 - 网络端口扫描检测系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.0/dist/echarts.min.js"></script>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="/">端口扫描检测系统</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="/">首页</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/dashboard">仪表盘</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/scan">扫描检测</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/reports">报告</a>
+                    </li>
+                    {% if current_user.role == 'admin' %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="/admin/dashboard">管理后台</a>
+                    </li>
+                    {% endif %}
+                </ul>
+                <ul class="navbar-nav">
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown">
+                            <i class="fas fa-user"></i> {{ current_user.email }}
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" href="#"><i class="fas fa-user me-2"></i>个人资料</a></li>
+                            <li><a class="dropdown-item" href="#"><i class="fas fa-cog me-2"></i>设置</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="#" id="logoutBtn"><i class="fas fa-sign-out-alt me-2"></i>退出登录</a></li>
+                        </ul>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <div class="row mb-4">
+            <div class="col-md-3 mb-3">
+                <div class="card text-white bg-primary">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="mb-0">总扫描次数</h6>
+                                <h2 class="mb-0 mt-2">{{ stats.total_scans }}</h2>
+                            </div>
+                            <i class="fas fa-search fa-2x"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="card text-white bg-success">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="mb-0">开放端口</h6>
+                                <h2 class="mb-0 mt-2">{{ stats.open_ports }}</h2>
+                            </div>
+                            <i class="fas fa-door-open fa-2x"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="card text-white bg-warning">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="mb-0">告警数量</h6>
+                                <h2 class="mb-0 mt-2">{{ stats.alerts_count }}</h2>
+                            </div>
+                            <i class="fas fa-bell fa-2x"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="card text-white bg-info">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="mb-0">活跃用户</h6>
+                                <h2 class="mb-0 mt-2">{{ stats.active_targets }}</h2>
+                            </div>
+                            <i class="fas fa-bullseye fa-2x"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-md-8 mb-4">
+                <div class="card">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0">端口状态统计</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="portChart" style="height: 400px;"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4 mb-4">
+                <div class="card">
+                    <div class="card-header bg-warning text-white d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">最新告警</h5>
+                        <button class="btn btn-sm btn-light" id="refreshAlertsBtn" title="刷新告警">
+                            <i class="fas fa-sync"></i>
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <!-- 修改告警显示部分，使用24小时制 -->
+                        <div class="list-group" id="latestAlertsContainer">
+                            {% if latest_alerts %}
+                                {% for alert in latest_alerts %}
+                                <div class="list-group-item {% if alert.is_resolved %}list-group-item-success{% elif alert.alert_level == 'high' %}list-group-item-danger{% elif alert.alert_level == 'medium' %}list-group-item-warning{% else %}list-group-item-info{% endif %} alert-item mb-2"
+                                     data-id="{{ alert.id }}"
+                                     data-resolved="{{ alert.is_resolved|lower }}">
+                                    <div class="d-flex justify-content-between">
+                                        <strong>{{ alert.alert_type }}</strong>
+                                        <small>{{ alert.detected_at.strftime('%Y-%m-%d %H:%M') }}</small>
+                                    </div>
+                                    <p class="mb-1">{{ alert.description }}</p>
+                                    <small class="d-block">
+                                        <span class="me-2">目标IP: {{ alert.target_ip }}</span>
+                                        <span>扫描端口数: {{ alert.port_count }}</span>
+                                    </small>
+                                </div>
+                                {% endfor %}
+                            {% else %}
+                                <div class="list-group-item text-center text-muted">
+                                    暂无告警
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-12 mb-4">
+                <div class="card">
+                    <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">最近扫描历史</h5>
+                        {% if current_user.role == 'admin' %}
+                        {% endif %}
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>目标IP</th>
+                                        <th>扫描时间</th>
+                                        <th>开放端口</th>
+                                        <th>关闭端口</th>
+                                        <th>耗时(秒)</th>
+                                        <th>状态</th>
+                                        <th>操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="recentScansBody">
+                                    {% for scan in recent_scans %}
+                                    <tr data-scan-id="{{ scan.id }}">
+                                        <td>{{ scan.target.target_ip }}</td>
+                                        <td>{{ scan.scan_time.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                                        <td><span class="badge bg-success">{{ scan.open_ports_count }}</span></td>
+                                        <td><span class="badge bg-secondary">{{ scan.closed_ports_count }}</span></td>
+                                        <td>{{ "%.2f"|format(scan.scan_duration) }}</td>
+                                        <td>
+                                            <span class="badge bg-{{ 'success' if scan.status == 'completed' else 'danger' }}">
+                                                {{ scan.status }}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <button class="btn btn-sm btn-danger delete-scan"
+                                                    data-id="{{ scan.id }}"
+                                                    data-target="{{ scan.target.target_ip }}"
+                                                    title="删除记录">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer class="bg-dark text-white mt-5 p-4 text-center">
+        <p>© 2026 成都信息工程大学 本科毕业论文设计</p>
+        <p>基于Python的网络端口扫描异常检测系统</p>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // 初始化图表
+        const portChart = echarts.init(document.getElementById('portChart'));
+
+        const option = {
+            title: {
+                text: '最近7天端口扫描统计',
+                left: 'center'
+            },
+            tooltip: {
+                trigger: 'axis'
+            },
+            legend: {
+                data: ['开放端口', '关闭端口', '告警数量'],
+                top: 'bottom'
+            },
+            grid: {
+                left: '3%',
+                right: '4%',
+                bottom: '15%',
+                containLabel: true
+            },
+            toolbox: {
+                feature: {
+                    saveAsImage: {}
+                }
+            },
+            xAxis: {
+                type: 'category',
+                data: {{ chart_data.dates|tojson }}
+            },
+            yAxis: {
+                type: 'value',
+                name: '数量'
+            },
+            series: [
+                {
+                    name: '开放端口',
+                    type: 'line',
+                    data: {{ chart_data.open_ports|tojson }},
+                    smooth: true,
+                    lineStyle: {
+                        width: 3
+                    }
+                },
+                {
+                    name: '关闭端口',
+                    type: 'line',
+                    data: {{ chart_data.closed_ports|tojson }},
+                    smooth: true,
+                    lineStyle: {
+                        width: 3
+                    }
+                },
+                {
+                    name: '告警数量',
+                    type: 'bar',
+                    data: {{ chart_data.alerts|tojson }},
+                    itemStyle: {
+                        color: '#ff4d4f'
+                    }
+                }
+            ]
+        };
+
+        portChart.setOption(option);
+
+        // 响应窗口大小变化
+        window.addEventListener('resize', function() {
+            portChart.resize();
+        });
+
+        // 退出登录处理
+        document.getElementById('logoutBtn').addEventListener('click', async function(e) {
+            e.preventDefault();
+            try {
+                const response = await fetch('/api/logout', {
+                    method: 'POST',
+                    credentials: 'include'
+                });
+                if (response.ok) {
+                    window.location.href = '/login';
+                }
+            } catch (error) {
+                console.error('退出失败:', error);
+                window.location.href = '/login';
+            }
+        });
+
+        // 页面加载时设置告警监听器
+        document.addEventListener('DOMContentLoaded', function() {
+            setupAlertListener();
+            // ... 其他初始化代码
+        });
+
+        // 设置告警监听器
+        function setupAlertListener() {
+            // 监听storage事件（跨标签页同步）
+            window.addEventListener('storage', function(e) {
+                if (e.key === 'alert_events') {
+                    try {
+                        const eventData = JSON.parse(e.newValue);
+                        if (eventData && eventData.type === 'alert_resolved') {
+                            updateAlertStatus(eventData.alert);
+                        }
+                    } catch (error) {
+                        console.error('解析告警事件失败:', error);
+                    }
+                }
+            });
+
+            // 页面显示时检查存储中的事件
+            document.addEventListener('visibilitychange', function() {
+                if (!document.hidden) {
+                    checkForAlertEvents();
+                }
+            });
+
+            // 定期检查（备用）
+            setInterval(checkForAlertEvents, 30000); // 30秒
+        }
+
+        // 检查并处理存储中的告警事件
+        function checkForAlertEvents() {
+            try {
+                const eventDataStr = localStorage.getItem('alert_events');
+                if (eventDataStr) {
+                    const eventData = JSON.parse(eventDataStr);
+                    // 只处理最近5分钟内的事件，避免重复处理
+                    if (eventData && eventData.timestamp && (Date.now() - eventData.timestamp) < 300000) {
+                        if (eventData.type === 'alert_resolved') {
+                            updateAlertStatus(eventData.alert);
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error('检查告警事件失败:', error);
+            }
+        }
+
+        // 更新告警状态
+        function updateAlertStatus(alert) {
+            const container = document.getElementById('latestAlertsContainer');
+            if (!container) return;
+
+            // 查找对应的告警元素
+            const alertElement = container.querySelector(`.alert-item[data-id="${alert.id}"]`);
+            if (alertElement) {
+                // 更新样式：已处理的告警变为绿色
+                alertElement.classList.remove('list-group-item-danger', 'list-group-item-warning', 'list-group-item-info');
+                alertElement.classList.add('list-group-item-success');
+                alertElement.setAttribute('data-resolved', 'true');
+
+                // 添加已处理标记
+                const existingBadge = alertElement.querySelector('.badge');
+                if (!existingBadge) {
+                    const timeElement = alertElement.querySelector('small');
+                    if (timeElement) {
+                        timeElement.innerHTML += ' <span class="badge bg-success ms-1">已处理</span>';
+                    }
+                }
+
+                console.log(`告警 ${alert.id} 已更新为已处理状态`);
+            } else {
+                // 如果该告警不在当前列表中，可以考虑重新加载告警列表
+                console.log(`告警 ${alert.id} 不在当前视图中`);
+            }
+        }
+
+        // 格式化时间为24小时制
+        function formatTime24h(dateTimeString) {
+            try {
+                const date = new Date(dateTimeString);
+                if (isNaN(date.getTime())) {
+                    return '无效时间';
+                }
+                return date.toLocaleTimeString('zh-CN', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: false
+                });
+            } catch (e) {
+                console.error('格式化时间失败:', e);
+                return '无效时间';
+            }
+        }
+
+        // 删除单条扫描记录
+        document.querySelectorAll('.delete-scan').forEach(button => {
+            button.addEventListener('click', function() {
+                const scanId = this.getAttribute('data-id');
+                const targetIp = this.getAttribute('data-target');
+
+                if (confirm(`确定要删除目标IP为 "${targetIp}" 的扫描记录吗？此操作不可撤销。`)) {
+                    deleteScanRecord(scanId, this.closest('tr'));
+                }
+            });
+        });
+
+        // 删除单条扫描记录函数
+        async function deleteScanRecord(scanId, rowElement) {
+            try {
+                const response = await fetch(`/api/delete_scan/${scanId}`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    credentials: 'include'
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    // 从UI中移除行
+                    rowElement.remove();
+
+                    // 更新统计数据
+                    updateDashboardStats();
+
+                    // 显示成功消息
+                    showNotification('扫描记录已成功删除', 'success');
+                } else {
+                    throw new Error(data.error || '删除失败');
+                }
+            } catch (error) {
+                console.error('删除扫描记录失败:', error);
+                showNotification(`删除失败: ${error.message}`, 'danger');
+            }
+        }
+
+        // 显示通知
+        function showNotification(message, type = 'info') {
+            const toastContainer = document.getElementById('toastContainer') || createToastContainer();
+
+            const toastId = 'toast-' + Date.now();
+            const toast = document.createElement('div');
+            toast.className = `toast align-items-center text-white bg-${type} border-0 mb-2`;
+            toast.role = 'alert';
+            toast.setAttribute('aria-live', 'assertive');
+            toast.setAttribute('aria-atomic', 'true');
+            toast.innerHTML = `
+                <div class="d-flex">
+                    <div class="toast-body">
+                        <i class="fas fa-${type === 'success' ? 'check-circle' : type === 'danger' ? 'exclamation-circle' : 'info-circle'} me-2"></i>
+                        ${message}
+                    </div>
+                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+                </div>
+            `;
+            toast.setAttribute('id', toastId);
+
+            toastContainer.appendChild(toast);
+
+            const bsToast = new bootstrap.Toast(toast, {
+                autohide: true,
+                delay: 3000
+            });
+            bsToast.show();
+
+            // 自动移除toast
+            toast.addEventListener('hidden.bs.toast', () => {
+                toast.remove();
+                if (toastContainer.children.length === 0) {
+                    toastContainer.remove();
+                }
+            });
+        }
+
+        // 创建toast容器
+        function createToastContainer() {
+            const container = document.createElement('div');
+            container.id = 'toastContainer';
+            container.style.position = 'fixed';
+            container.style.bottom = '20px';
+            container.style.right = '20px';
+            container.style.zIndex = '9999';
+            document.body.appendChild(container);
+            return container;
+        }
+
+        // 更新仪表盘统计数据
+        function updateDashboardStats() {
+            // 重新获取统计数据
+            fetch('/api/dashboard_stats', {
+                credentials: 'include'
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    document.querySelector('[data-stat="total_scans"]').textContent = data.stats.total_scans;
+                    document.querySelector('[data-stat="open_ports"]').textContent = data.stats.open_ports;
+                    document.querySelector('[data-stat="alerts_count"]').textContent = data.stats.alerts_count;
+                    document.querySelector('[data-stat="active_targets"]').textContent = data.stats.active_targets;
+                }
+            })
+            .catch(error => console.error('更新统计数据失败:', error));
+        }
+
+    </script>
+</body>
+</html>

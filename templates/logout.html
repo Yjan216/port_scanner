@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>确认登出 - 网络端口扫描检测系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        .logout-container {
+            max-width: 500px;
+            margin: 100px auto;
+            padding: 30px;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="/">端口扫描检测系统</a>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="logout-container">
+            <div class="mb-4">
+                <i class="fas fa-sign-out-alt fa-3x text-primary"></i>
+            </div>
+            <h2 class="mb-4">确认登出</h2>
+            <p class="text-muted mb-4">您确定要退出账号 <strong>{{ current_user.email }}</strong> 吗？</p>
+
+            <div class="d-grid gap-3">
+                <form id="logoutForm" action="/api/logout" method="POST">
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="fas fa-sign-out-alt me-2"></i>确认登出
+                    </button>
+                </form>
+                <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary w-100">
+                    <i class="fas fa-arrow-left me-2"></i>返回仪表盘
+                </a>
+            </div>
+
+            <div class="mt-4 text-muted small">
+                <i class="fas fa-lock me-1"></i> 您的会话将被安全地终止
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('logoutForm').addEventListener('submit', function(e) {
+            const button = this.querySelector('button[type="submit"]');
+            const originalText = button.innerHTML;
+            button.disabled = true;
+            button.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>登出中...';
+        });
+    </script>
+</body>
+</html>

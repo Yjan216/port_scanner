@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>扫描检测 - 网络端口扫描检测系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="/">端口扫描检测系统</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="/">首页</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/dashboard">仪表盘</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/scan">扫描检测</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/reports">报告</a>
+                    </li>
+                    {% if current_user.role == 'admin' %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="/admin/dashboard">管理后台</a>
+                    </li>
+                    {% endif %}
+                </ul>
+                <ul class="navbar-nav">
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown">
+                            <i class="fas fa-user"></i> {{ current_user.email }}
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" href="#"><i class="fas fa-user me-2"></i>个人资料</a></li>
+                            <li><a class="dropdown-item" href="#"><i class="fas fa-cog me-2"></i>设置</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="/api/logout" id="logoutBtn"><i class="fas fa-sign-out-alt me-2"></i>退出登录</a></li>
+                        </ul>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <div class="row">
+            <div class="col-md-8 mb-4">
+                <div class="card">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0">端口扫描设置</h5>
+                    </div>
+                    <div class="card-body">
+                        <form id="scanForm">
+                            <div class="mb-3">
+                                <label class="form-label">扫描目标</label>
+                                <div class="input-group">
+                                    <select class="form-select" id="targetSelect" onchange="fillTargetIp()">
+                                        <option value="">选择已有目标或输入新IP</option>
+                                        {% for target in targets %}
+                                        <option value="{{ target.target_ip }}" data-name="{{ target.target_name }}" data-desc="{{ target.description }}">
+                                            {{ target.target_name }} ({{ target.target_ip }})
+                                        </option>
+                                        {% endfor %}
+                                    </select>
+                                    <button class="btn btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#addTargetModal">
+                                        <i class="fas fa-plus"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="targetIp" class="form-label">目标IP地址 <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="targetIp" name="target_ip" required
+                                       placeholder="例如: 192.168.1.1 或 example.com">
+                                <div class="form-text">支持域名或IP地址</div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="portRange" class="form-label">端口范围</label>
+                                <input type="text" class="form-control" id="portRange" name="port_range" value="1-1024"
+                                       placeholder="例如: 1-1024 或 80,443,3306">
+                                <div class="form-text">常用端口范围: 1-1024 (标准端口), 1-65535 (所有端口)</div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">扫描类型</label>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="scan_type" id="tcpScan" value="TCP" checked>
+                                    <label class="form-check-label" for="tcpScan">
+                                        TCP全连接扫描
+                                    </label>
+                                </div>
+<!--                                <div class="form-check">-->
+<!--                                    <input class="form-check-input" type="radio" name="scan_type" id="synScan" value="SYN" disabled>-->
+<!--                                    <label class="form-check-label" for="synScan">-->
+<!--                                        SYN半开扫描 <span class="badge bg-secondary">开发中</span>-->
+<!--                                    </label>-->
+<!--                                </div>-->
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">扫描速度</label>
+                                <select class="form-select" id="scanSpeed" name="scan_speed">
+                                    <option value="100">快速 (100线程)</option>
+                                    <option value="50" selected>标准 (50线程)</option>
+                                    <option value="20">慢速 (20线程)</option>
+                                </select>
+                                <div class="form-text">线程数越多扫描越快，但可能被目标系统检测到</div>
+                            </div>
+
+                            <button type="submit" class="btn btn-primary w-100">
+                                <i class="fas fa-search me-2"></i>开始扫描
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4 mb-4">
+                <div class="card">
+                    <div class="card-header bg-info text-white">
+                        <h5 class="mb-0">扫描统计</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between mb-3">
+                            <span>总扫描次数:</span>
+                            <strong id="totalScans">0</strong>
+                        </div>
+                        <div class="d-flex justify-content-between mb-3">
+                            <span>今日扫描:</span>
+                            <strong id="todayScans">0</strong>
+                        </div>
+                        <div class="d-flex justify-content-between mb-3">
+                            <span>开放端口总数:</span>
+                            <strong id="totalOpenPorts">0</strong>
+                        </div>
+                        <div class="d-flex justify-content-between mb-3">
+                            <span>告警数量:</span>
+                            <strong id="totalAlerts">0</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header bg-warning text-white">
+                        <h5 class="mb-0">使用提示</h5>
+                    </div>
+                    <div class="card-body">
+                        <ul class="list-group list-group-flush">
+                            <li class="list-group-item">
+                                <i class="fas fa-info-circle text-primary me-2"></i>
+                                扫描前请确保目标IP地址正确
+                            </li>
+                            <li class="list-group-item">
+                                <i class="fas fa-info-circle text-primary me-2"></i>
+                                标准端口范围 1-1024 通常足够
+                            </li>
+                            <li class="list-group-item">
+                                <i class="fas fa-info-circle text-primary me-2"></i>
+                                扫描速度根据网络状况调整
+                            </li>
+                            <li class="list-group-item">
+                                <i class="fas fa-info-circle text-primary me-2"></i>
+                                检测到异常行为会自动告警
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-12">
+                <div id="scanProgress" class="card mb-4">
+                    <div class="card-body">
+                        <h5 class="card-title">扫描进度</h5>
+                        <div class="progress mb-3" style="height: 25px;">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated"
+                                 role="progressbar" style="width: 0%" id="progressBar">
+                                0%
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-between">
+                            <small>已扫描: <span id="scannedCount">0</span>/<span id="totalCount">0</span> 个端口</small>
+                            <small>预计剩余时间: <span id="remainingTime">0</span> 秒</small>
+                        </div>
+                        <div class="mt-3">
+                            <button class="btn btn-sm btn-outline-secondary" id="pauseScan">
+                                <i class="fas fa-pause me-1"></i>暂停
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger" id="stopScan">
+                                <i class="fas fa-stop me-1"></i>停止
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-12">
+                <div id="scanResults" class="card mb-4">
+                    <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">扫描结果</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <h6>目标信息</h6>
+                            <p><strong>目标IP:</strong> <span id="resultTargetIp"></span></p>
+                            <p><strong>扫描时间:</strong> <span id="resultScanTime"></span></p>
+                            <p><strong>扫描类型:</strong> <span id="resultScanType"></span></p>
+                            <p><strong>端口范围:</strong> <span id="resultPortRange"></span></p>
+                            <p><strong>耗时:</strong> <span id="resultDuration"></span> 秒</p>
+                        </div>
+
+                        <div class="mb-4">
+                            <h6>开放端口 (<span id="openPortsCount">0</span>)</h6>
+                            <div id="openPortsList" class="row"></div>
+                        </div>
+
+                        <div class="mb-4">
+                            <h6>关闭端口 (<span id="closedPortsCount">0</span>)</h6>
+                            <div id="closedPortsList" class="row"></div>
+                        </div>
+
+                        <div class="mb-4">
+                            <h6>安全分析</h6>
+                            <div id="securityAnalysis"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 添加目标模态框 -->
+    <div class="modal fade" id="addTargetModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">添加扫描目标</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="addTargetForm">
+                        <div class="mb-3">
+                            <label for="targetName" class="form-label">目标名称</label>
+                            <input type="text" class="form-control" id="targetName" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="targetIpModal" class="form-label">目标IP地址/域名</label>
+                            <input type="text" class="form-control" id="targetIpModal" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="targetDesc" class="form-label">描述</label>
+                            <textarea class="form-control" id="targetDesc" rows="3"></textarea>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="button" class="btn btn-primary" id="saveTargetBtn">保存目标</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer class="bg-dark text-white mt-5 p-4 text-center">
+        <p>© 2026 成都信息工程大学 本科毕业论文设计</p>
+        <p>基于Python的网络端口扫描异常检测系统</p>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // 填充目标IP
+        function fillTargetIp() {
+            const select = document.getElementById('targetSelect');
+            const selectedOption = select.options[select.selectedIndex];
+            if (selectedOption.value) {
+                document.getElementById('targetIp').value = selectedOption.value;
+            }
+        }
+
+        // 页面加载完成后获取统计数据
+        document.addEventListener('DOMContentLoaded', function() {
+            loadScanStatistics();
+
+            // 每30秒自动刷新统计数据
+            setInterval(loadScanStatistics, 30000);
+        });
+
+        // 加载扫描统计数据
+        async function loadScanStatistics() {
+            try {
+                const response = await fetch('/api/scan_statistics', {
+                    credentials: 'include'
+                });
+
+                if (!response.ok) {
+                    throw new Error(`无法加载统计数据 (${response.status})`);
+                }
+
+                const data = await response.json();
+
+                if (data.success) {
+                    const stats = data.statistics;
+
+                    // 更新统计数据显示
+                    document.getElementById('totalScans').textContent = stats.total_scans;
+                    document.getElementById('todayScans').textContent = stats.today_scans;
+                    document.getElementById('totalOpenPorts').textContent = stats.open_ports_total;
+                    document.getElementById('totalAlerts').textContent = stats.alerts_count;
+
+                    // 更新系统负载进度条
+                    const progressBar = document.querySelector('.progress-bar');
+                    const loadPercent = stats.system_load;
+                    progressBar.style.width = `${loadPercent}%`;
+                    progressBar.textContent = `${loadPercent}%`;
+                    progressBar.className = 'progress-bar';
+
+                    // 根据负载调整颜色
+                    if (loadPercent < 30) {
+                        progressBar.classList.add('bg-success');
+                    } else if (loadPercent < 70) {
+                        progressBar.classList.add('bg-warning');
+                    } else {
+                        progressBar.classList.add('bg-danger');
+                    }
+                } else {
+                    throw new Error(data.error || '加载统计数据失败');
+                }
+            } catch (error) {
+                console.error('加载统计数据失败:', error);
+
+                // 降级处理：清除统计数据
+                document.getElementById('totalScans').textContent = '0';
+                document.getElementById('todayScans').textContent = '0';
+                document.getElementById('totalOpenPorts').textContent = '0';
+                document.getElementById('totalAlerts').textContent = '0';
+
+                // 重置进度条
+                const progressBar = document.querySelector('.progress-bar');
+                progressBar.style.width = '0%';
+                progressBar.textContent = '0%';
+                progressBar.className = 'progress-bar bg-secondary';
+            }
+        }
+
+        // 显示扫描结果
+        function showScanResults(result, anomaly) {
+            document.getElementById('scanResults').style.display = 'block';
+
+            // 填充基本信息
+            document.getElementById('resultTargetIp').textContent = result.target_ip;
+            document.getElementById('resultScanTime').textContent = new Date().toLocaleString();
+            document.getElementById('resultScanType').textContent = result.scan_type;
+            document.getElementById('resultPortRange').textContent = result.port_range;
+            document.getElementById('resultDuration').textContent = result.scan_duration.toFixed(2);
+
+            // 显示开放端口
+            const openPortsList = document.getElementById('openPortsList');
+            openPortsList.innerHTML = '';
+            document.getElementById('openPortsCount').textContent = result.open_ports_count || result.open_ports.length;
+
+            result.open_ports.forEach(port => {
+                const portItem = document.createElement('div');
+                portItem.className = 'col-md-3 col-sm-6 mb-2';
+                portItem.innerHTML = `
+                    <div class="port-item port-open">
+                        <i class="fas fa-door-open me-2"></i>
+                        <strong>${port}</strong>
+                        <small class="ms-2">${getServiceName(port)}</small>
+                    </div>
+                `;
+                openPortsList.appendChild(portItem);
+            });
+
+            // 显示关闭端口（只显示前20个）
+            const closedPortsList = document.getElementById('closedPortsList');
+            closedPortsList.innerHTML = '';
+            document.getElementById('closedPortsCount').textContent = result.closed_ports_count || result.closed_ports.length;
+
+            const displayClosedPorts = result.closed_ports.slice(0, 20);
+            displayClosedPorts.forEach(port => {
+                const portItem = document.createElement('div');
+                portItem.className = 'col-md-3 col-sm-6 mb-2';
+                portItem.innerHTML = `
+                    <div class="port-item port-closed">
+                        <i class="fas fa-door-closed me-2"></i>
+                        ${port}
+                    </div>
+                `;
+                closedPortsList.appendChild(portItem);
+            });
+
+            if (result.closed_ports.length > 20) {
+                const moreItem = document.createElement('div');
+                moreItem.className = 'col-12';
+                moreItem.innerHTML = `
+                    <div class="alert alert-info">
+                        共 ${result.closed_ports.length} 个关闭端口，仅显示前 20 个
+                    </div>
+                `;
+                closedPortsList.appendChild(moreItem);
+            }
+
+            // 修复：确保进度条在显示结果前达到100%
+                const openCount = result.open_ports.length || 0;
+                const closedCount = result.closed_ports.length || 0;
+                const totalCount = openCount + closedCount;
+
+                document.getElementById('progressBar').style.width = '100%';
+                document.getElementById('progressBar').textContent = '100%';
+                document.getElementById('scannedCount').textContent = totalCount;
+                document.getElementById('totalCount').textContent = totalCount;
+
+                // 隐藏进度条区域
+                setTimeout(() => {
+                    document.getElementById('scanProgress').style.display = 'none';
+                }, 1000);
+
+            // 显示安全分析
+            const securityAnalysis = document.getElementById('securityAnalysis');
+            securityAnalysis.innerHTML = '';
+
+            if (anomaly && anomaly.alert) {
+                securityAnalysis.innerHTML = `
+                    <div class="alert alert-${anomaly.level === 'high' ? 'danger' : 'warning'}">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        <strong>安全告警:</strong> ${anomaly.message}
+                    </div>
+                `;
+            } else {
+                securityAnalysis.innerHTML = `
+                    <div class="alert alert-success">
+                        <i class="fas fa-check-circle me-2"></i>
+                        <strong>安全状态:</strong> 未检测到异常行为
+                    </div>
+                `;
+            }
+            // 扫描完成后更新统计数据
+            loadScanStatistics();
+        }
+
+        // 扫描表单提交
+        document.getElementById('scanForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            const targetIp = document.getElementById('targetIp').value.trim();
+            const portRange = document.getElementById('portRange').value.trim() || '1-1024';
+            const scanType = document.querySelector('input[name="scan_type"]:checked').value;
+            const scanSpeed = document.getElementById('scanSpeed').value;
+
+            if (!targetIp) {
+                alert('请输入目标IP地址');
+                return;
+            }
+
+            // 显示进度条
+            document.getElementById('scanProgress').style.display = 'block';
+            document.getElementById('scanResults').style.display = 'none';
+
+            // 重置进度条
+            document.getElementById('progressBar').style.width = '0%';
+            document.getElementById('progressBar').textContent = '0%';
+            document.getElementById('scannedCount').textContent = '0';
+            document.getElementById('totalCount').textContent = '0'; // 修复：清零总数
+            document.getElementById('remainingTime').textContent = '0';
+
+            try {
+                // 解析端口范围获取总端口数
+                const totalPorts = parsePortRange(portRange).length;
+                document.getElementById('totalCount').textContent = totalPorts;
+
+                const response = await fetch('/scan', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: JSON.stringify({
+                        target_ip: targetIp,
+                        port_range: portRange,
+                        scan_type: scanType,
+                        scan_speed: scanSpeed
+                    }),
+                    credentials: 'include'
+                });
+
+                if (!response.ok) {
+                    let errorText = '';
+                    try {
+                        const errorData = await response.json();
+                        errorText = errorData.error || errorData.message || '未知错误';
+                    } catch (e) {
+                        errorText = await response.text();
+                    }
+
+                    throw new Error(`服务器错误 (${response.status}): ${errorText}`);
+                }
+
+                const data = await response.json();
+
+                if (data.success) {
+                    // 修复：确保进度条达到100%
+                    document.getElementById('progressBar').style.width = '100%';
+                    document.getElementById('progressBar').textContent = '100%';
+
+                    // 修复：正确显示已扫描和总端口数
+                    const openCount = data.result.open_ports.length || 0;
+                    const closedCount = data.result.closed_ports.length || 0;
+                    const scannedCount = openCount + closedCount;
+                    const totalCount = scannedCount; // 修正总数
+                    document.getElementById('scannedCount').textContent = scannedCount;
+                    document.getElementById('totalCount').textContent = totalCount;
+
+                    // 显示结果
+                    showScanResults(data.result, data.anomaly);
+
+                    // 重新加载扫描历史
+                    loadScanStatistics();
+                } else {
+                    throw new Error(data.error || '扫描失败');
+                }
+            } catch (error) {
+                console.error('扫描请求失败:', error);
+                alert(`扫描失败: ${error.message || '未知错误'}`);
+
+                // 隐藏进度条
+                document.getElementById('scanProgress').style.display = 'none';
+            }
+        });
+
+        // 解析端口范围函数
+        function parsePortRange(portRangeStr) {
+            const ports = new Set();
+
+            if (!portRangeStr) {
+                portRangeStr = '1-1024';
+            }
+
+            if (portRangeStr.includes(',')) {
+                const portParts = portRangeStr.split(',');
+                portParts.forEach(part => {
+                    part = part.trim();
+                    if (part.includes('-')) {
+                        const [start, end] = part.split('-').map(Number);
+                        for (let i = start; i <= end; i++) {
+                            if (i >= 1 && i <= 65535) {
+                                ports.add(i);
+                            }
+                        }
+                    } else if (!isNaN(parseInt(part))) {
+                        const port = parseInt(part);
+                        if (port >= 1 && port <= 65535) {
+                            ports.add(port);
+                        }
+                    }
+                });
+            } else if (portRangeStr.includes('-')) {
+                const [start, end] = portRangeStr.split('-').map(Number);
+                for (let i = start; i <= end; i++) {
+                    if (i >= 1 && i <= 65535) {
+                        ports.add(i);
+                    }
+                }
+            } else if (!isNaN(parseInt(portRangeStr))) {
+                const port = parseInt(portRangeStr);
+                if (port >= 1 && port <= 65535) {
+                    ports.add(port);
+                }
+            }
+
+            return Array.from(ports).sort((a, b) => a - b);
+        }
+
+        // 获取服务名称
+        function getServiceName(port) {
+            const services = {
+                21: 'FTP',
+                22: 'SSH',
+                23: 'Telnet',
+                25: 'SMTP',
+                53: 'DNS',
+                67: 'DHCP',
+                68: 'DHCP',
+                80: 'HTTP',
+                110: 'POP3',
+                123: 'NTP',
+                135: 'RPC',
+                139: 'NetBIOS',
+                143: 'IMAP',
+                161: 'SNMP',
+                162: 'SNMP',
+                389: 'LDAP',
+                443: 'HTTPS',
+                445: 'SMB',
+                465: 'SMTPS',
+                514: 'Syslog',
+                587: 'SMTP',
+                636: 'LDAPS',
+                993: 'IMAPS',
+                995: 'POP3S',
+                1433: 'MSSQL',
+                1521: 'Oracle',
+                3306: 'MySQL',
+                3389: 'RDP',
+                5432: 'PostgreSQL',
+                5900: 'VNC',
+                6379: 'Redis',
+                8080: 'HTTP-Proxy',
+                8443: 'HTTPS-Proxy',
+                27017: 'MongoDB'
+            };
+            return services[port] || 'Unknown';
+        }
+    </script>
+</body>
+</html>
